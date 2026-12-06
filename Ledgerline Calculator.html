@@ -1,0 +1,722 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Ledgerline Calculator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: slim header, calculator tabs, then inputs on the left and live results on the right (stacked on phones). */
+:root {
+  --bg: #EFF3F2;
+  --surface: #FFFFFF;
+  --ink: #11201D;
+  --muted: #52645F;
+  --line: #DCE4E1;
+  --line-strong: #B9C7C3;
+  --field: #FBFCFB;
+  --affix: #EEF3F1;
+  --accent: #0A6B58;
+  --ring: rgba(10, 107, 88, 0.22);
+  --series2: #B86A0B;
+  --warn: #B3261E;
+  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0D1513;
+    --surface: #141F1C;
+    --ink: #E4EEEB;
+    --muted: #9AB0AA;
+    --line: #243531;
+    --line-strong: #35504A;
+    --field: #101A18;
+    --affix: #1A2825;
+    --accent: #52C7A8;
+    --ring: rgba(82, 199, 168, 0.3);
+    --series2: #EBA24A;
+    --warn: #FF8F86;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0D1513;
+  --surface: #141F1C;
+  --ink: #E4EEEB;
+  --muted: #9AB0AA;
+  --line: #243531;
+  --line-strong: #35504A;
+  --field: #101A18;
+  --affix: #1A2825;
+  --accent: #52C7A8;
+  --ring: rgba(82, 199, 168, 0.3);
+  --series2: #EBA24A;
+  --warn: #FF8F86;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+}
+h1, h2, p { margin: 0; }
+.app { max-width: 1080px; margin: 0 auto; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--accent); }
+.brand h1 { font: 600 20px/1.2 var(--sans); color: var(--ink); letter-spacing: -0.01em; }
+.tagline { color: var(--muted); font-size: 13px; }
+.cur { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.cur .control { width: 104px; }
+
+.tabs {
+  display: flex; gap: 4px; overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  margin-block: 18px 20px;
+  scrollbar-width: thin;
+}
+.tab {
+  appearance: none; background: none; border: 0; border-bottom: 2px solid transparent;
+  margin-bottom: -1px; padding: 12px 14px;
+  color: var(--muted); font: 500 14px/1 var(--sans); white-space: nowrap; cursor: pointer;
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-current="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tab:focus-visible, .ghost:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.grid { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 20px; min-width: 0; }
+.panel h2 { font: 600 17px/1.3 var(--sans); }
+.blurb { color: var(--muted); margin-top: 4px; }
+.form { display: grid; gap: 16px; margin-top: 18px; }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 13px; font-weight: 500; }
+.control {
+  display: flex; align-items: stretch; min-width: 0;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--field);
+}
+.control:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+.control input, .control select {
+  flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink);
+  font: 500 16px/1.2 var(--mono); padding: 10px 12px; outline: none; font-variant-numeric: tabular-nums;
+}
+.control select { cursor: pointer; }
+.affix {
+  display: flex; align-items: center; padding: 0 12px; background: var(--affix);
+  color: var(--muted); font: 500 13px var(--mono);
+}
+.affix.pre { border-right: 1px solid var(--line-strong); border-radius: 5px 0 0 5px; }
+.affix.suf { border-left: 1px solid var(--line-strong); border-radius: 0 5px 5px 0; }
+.small { font-size: 13px; color: var(--muted); }
+.notes { display: grid; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+.res-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.res-tools { display: flex; align-items: center; gap: 10px; }
+.ghost {
+  appearance: none; background: none; color: var(--ink); cursor: pointer;
+  border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 12px; font: 500 13px var(--sans);
+}
+.ghost:hover { border-color: var(--accent); color: var(--accent); }
+.err { margin-top: 16px; color: var(--warn); font-weight: 500; }
+
+.figure { margin-top: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.big { font: 500 clamp(30px, 6vw, 44px)/1.1 var(--mono); letter-spacing: -0.02em; margin-top: 6px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sub { color: var(--muted); margin-top: 6px; }
+
+.rows { margin: 0; }
+.rows div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.rows dt { color: var(--muted); min-width: 0; }
+.rows dd { margin: 0; font: 500 14px var(--mono); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.chart-wrap { margin-top: 20px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); min-height: 22px; }
+.legend b { color: var(--ink); font: 500 13px var(--mono); font-variant-numeric: tabular-nums; }
+.legend .ro-x { color: var(--ink); font-weight: 500; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.sw.s1 { background: var(--accent); }
+.sw.s2 { background: var(--series2); }
+#chart { margin-top: 6px; min-width: 0; }
+#chart svg { display: block; max-width: 100%; touch-action: pan-y; }
+.grid-line { stroke: var(--line); }
+.tick { fill: var(--muted); font: 11px var(--mono); }
+.axis-title { fill: var(--muted); font: 500 11px var(--sans); }
+.line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.line.s1 { stroke: var(--accent); }
+.line.s2 { stroke: var(--series2); }
+.area { stroke: none; }
+.area.s1 { fill: var(--accent); fill-opacity: 0.12; }
+.dot { fill: var(--surface); stroke-width: 2.5; }
+.dot.s1 { stroke: var(--accent); }
+.dot.s2 { stroke: var(--series2); }
+.ref { stroke: var(--muted); stroke-dasharray: 4 4; }
+.ref-label { fill: var(--muted); font: 500 11px var(--sans); }
+.guide { stroke: var(--muted); stroke-width: 1; }
+.pin { fill: var(--ink); }
+.pin-label { fill: var(--ink); font: 500 12px var(--sans); }
+
+details { margin-top: 18px; }
+summary { cursor: pointer; font-weight: 500; width: fit-content; }
+.scroll { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font: 400 13px var(--mono); font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font: 500 12px var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab, .ghost, .control { transition: color 0.15s, border-color 0.15s, box-shadow 0.15s; }
+}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 15l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h1>Ledgerline</h1>
+      </div>
+      <p class="tagline">Loans, savings, returns and break-even, worked out as you type.</p>
+    </div>
+    <div class="cur">
+      <label for="currency">Currency</label>
+      <div class="control"><select id="currency"></select></div>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Calculators"></nav>
+
+  <div class="grid">
+    <section class="panel" aria-labelledby="in-title">
+      <h2 id="in-title">Inputs</h2>
+      <p class="blurb" id="blurb"></p>
+      <div class="form" id="form"></div>
+      <div class="notes">
+        <p class="small" id="note"></p>
+        <p class="small">Fields start with example values. Replace them with your own figures.</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="res-title">
+      <div class="res-head">
+        <h2 id="res-title">Results</h2>
+        <div class="res-tools">
+          <span class="small" id="copied" role="status"></span>
+          <button class="ghost" id="copy" type="button">Copy summary</button>
+        </div>
+      </div>
+      <p class="err" id="err" role="alert" hidden></p>
+      <div id="out">
+        <div class="figure">
+          <p class="eyebrow" id="h-label"></p>
+          <p class="big" id="h-val" aria-live="polite"></p>
+          <p class="sub" id="h-sub"></p>
+        </div>
+        <dl class="rows" id="rows"></dl>
+        <div class="chart-wrap">
+          <div class="legend" id="legend"></div>
+          <div id="chart"></div>
+        </div>
+        <details id="tbl">
+          <summary>Year-by-year breakdown</summary>
+          <div class="scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+        </details>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* PURE-START */
+function loanCalc(P, ratePct, years, extra) {
+  var r = ratePct / 100 / 12, n = Math.round(years * 12);
+  var pmt = r === 0 ? P / n : P * r / (1 - Math.pow(1 + r, -n));
+  var pay = pmt + extra;
+  var bal = P, m = 0, tInt = 0, yInt = 0, yPrin = 0;
+  var balPts = [{ x: 0, y: P }], intPts = [{ x: 0, y: 0 }], rows = [];
+  while (bal > 0.005 && m < n + 12) {
+    var i = bal * r, pr = pay - i;
+    if (pr > bal) pr = bal;
+    if (pr <= 0) break;
+    bal -= pr; tInt += i; yInt += i; yPrin += pr; m++;
+    if (m % 12 === 0 || bal <= 0.005) {
+      rows.push({ year: Math.ceil(m / 12), interest: yInt, principal: yPrin, balance: Math.max(bal, 0) });
+      balPts.push({ x: m / 12, y: Math.max(bal, 0) });
+      intPts.push({ x: m / 12, y: tInt });
+      yInt = 0; yPrin = 0;
+    }
+  }
+  var baseInterest = r === 0 ? 0 : pmt * n - P;
+  return { pmt: pmt, pay: pay, n: n, months: m, totalInterest: tInt, totalPaid: P + tInt,
+    baseInterest: baseInterest, balPts: balPts, intPts: intPts, rows: rows };
+}
+
+function growthCalc(initial, monthly, ratePct, years, freq, infPct) {
+  var i = Math.pow(1 + ratePct / 100 / freq, freq / 12) - 1, n = Math.round(years * 12);
+  var bal = initial, pts = [{ x: 0, y: initial }], con = [{ x: 0, y: initial }], rows = [];
+  for (var k = 1; k <= n; k++) {
+    bal = bal * (1 + i) + monthly;
+    if (k % 12 === 0 || k === n) {
+      var c = initial + monthly * k;
+      pts.push({ x: k / 12, y: bal });
+      con.push({ x: k / 12, y: c });
+      rows.push({ year: Math.ceil(k / 12), contributed: c, interest: bal - c, balance: bal });
+    }
+  }
+  var contributed = initial + monthly * n;
+  return { n: n, final: bal, contributed: contributed, interest: bal - contributed,
+    real: bal / Math.pow(1 + infPct / 100, n / 12),
+    effRate: (Math.pow(1 + ratePct / 100 / freq, freq) - 1) * 100, pts: pts, con: con, rows: rows };
+}
+
+function goalCalc(target, current, ratePct, years) {
+  var i = ratePct / 100 / 12, n = Math.round(years * 12), g = Math.pow(1 + i, n);
+  var c = i === 0 ? (target - current) / n : (target - current * g) * i / (g - 1);
+  if (c < 0) c = 0;
+  var gr = growthCalc(current, c, ratePct, years, 12, 0);
+  gr.monthly = c; gr.alone = current * g;
+  return gr;
+}
+
+function roiCalc(initial, final, years) {
+  var roi = (final - initial) / initial;
+  var cagr = Math.pow(final / initial, 1 / years) - 1;
+  var doubling = cagr > 0 ? Math.log(2) / Math.log(1 + cagr) : null;
+  var steps = Math.min(120, Math.max(2, Math.ceil(years * 4))), pts = [];
+  for (var k = 0; k <= steps; k++) {
+    var x = years * k / steps;
+    pts.push({ x: x, y: initial * Math.pow(1 + cagr, x) });
+  }
+  return { roi: roi, cagr: cagr, doubling: doubling, gain: final - initial, pts: pts };
+}
+
+function beCalc(fixed, price, variable, expected) {
+  var cm = price - variable;
+  var units = fixed / cm;
+  return { cm: cm, ratio: cm / price, units: units, revenue: units * price,
+    profit: expected * cm - fixed, safety: expected > 0 ? (expected - units) / expected : null };
+}
+/* PURE-END */
+
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var CURRENCIES = ['USD', 'EUR', 'GBP', 'ZAR', 'ZWG', 'KES', 'NGN', 'INR'];
+  var state = { currency: 'USD', tab: 'loan', values: {} };
+  var last = null;
+
+  function fmt(v, d) {
+    d = d || 0;
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: state.currency, minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+    } catch (e) { return state.currency + ' ' + v.toFixed(d); }
+  }
+  function fmtCompact(v) {
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: state.currency, notation: 'compact', maximumFractionDigits: 1 }).format(v);
+    } catch (e) { return String(Math.round(v)); }
+  }
+  function pct(v, d) {
+    return (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString(undefined, { maximumFractionDigits: d }) + '%';
+  }
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function dur(months) {
+    var y = Math.floor(months / 12), m = months % 12, p = [];
+    if (y) p.push(plural(y, 'year'));
+    if (m) p.push(plural(m, 'month'));
+    return p.length ? p.join(' ') : '0 months';
+  }
+  function yearsText(y) { return plural(Math.round(y * 10) / 10, 'year'); }
+
+  var CALCS = {
+    loan: {
+      label: 'Loan', title: 'Loan repayment',
+      blurb: 'The monthly payment on a fixed-rate loan, and what extra payments save.',
+      note: 'Fixed rate. Interest is charged monthly and payments fall at the end of each month.',
+      fields: [
+        { id: 'amount', label: 'Loan amount', kind: 'money', value: 250000, min: 0 },
+        { id: 'rate', label: 'Annual interest rate', kind: 'pct', value: 9.5, min: 0, max: 100 },
+        { id: 'years', label: 'Loan term', kind: 'yrs', value: 20, min: 1, max: 60 },
+        { id: 'extra', label: 'Extra payment each month', kind: 'money', value: 500, min: 0 }
+      ],
+      run: function (v) {
+        if (v.amount <= 0) return { error: 'Loan amount must be above zero.' };
+        var c = loanCalc(v.amount, v.rate, v.years, v.extra);
+        var rows = [
+          ['Total interest', fmt(c.totalInterest)],
+          ['Total paid', fmt(c.totalPaid)],
+          ['Interest share of total paid', pct(c.totalInterest / c.totalPaid * 100, 1)],
+          ['Time to pay off', dur(c.months)]
+        ];
+        if (v.extra > 0) {
+          rows.push(['Interest saved by extra payments', fmt(Math.max(c.baseInterest - c.totalInterest, 0))]);
+          rows.push(['Time saved', dur(Math.max(c.n - c.months, 0))]);
+        }
+        return {
+          head: { label: 'Monthly payment', value: fmt(c.pmt, 2), sub: v.extra > 0 ? 'Plus ' + fmt(v.extra) + ' extra, so ' + fmt(c.pay, 2) + ' leaves your account each month.' : 'Over ' + dur(c.n) + '.' },
+          rows: rows,
+          chart: { label: 'Loan balance and interest paid over time', xName: 'Year', xTitle: 'Years',
+            series: [{ name: 'Balance remaining', cls: 's1', area: true, points: c.balPts }, { name: 'Interest paid so far', cls: 's2', points: c.intPts }] },
+          table: { cols: ['Year', 'Interest', 'Principal', 'Balance'], rows: c.rows.map(function (r) { return [r.year, fmt(r.interest), fmt(r.principal), fmt(r.balance)]; }) }
+        };
+      }
+    },
+    growth: {
+      label: 'Growth', title: 'Savings and investment growth',
+      blurb: 'See what a starting sum plus regular deposits can grow into.',
+      note: 'Deposits are added at the end of each month and the rate stays constant. Real returns vary and are never guaranteed.',
+      fields: [
+        { id: 'initial', label: 'Starting amount', kind: 'money', value: 5000, min: 0 },
+        { id: 'monthly', label: 'Deposit each month', kind: 'money', value: 300, min: 0 },
+        { id: 'rate', label: 'Annual return', kind: 'pct', value: 7, min: 0, max: 100 },
+        { id: 'years', label: 'Time invested', kind: 'yrs', value: 25, min: 1, max: 60 },
+        { id: 'freq', label: 'Interest compounds', kind: 'select', value: 12, options: [[12, 'Monthly'], [365, 'Daily'], [4, 'Quarterly'], [1, 'Annually']] },
+        { id: 'inflation', label: 'Expected inflation', kind: 'pct', value: 3, min: 0, max: 100 }
+      ],
+      run: function (v) {
+        var c = growthCalc(v.initial, v.monthly, v.rate, v.years, v.freq, v.inflation);
+        return {
+          head: { label: 'Future value', value: fmt(c.final), sub: 'After ' + yearsText(v.years) + ' at ' + pct(v.rate, 2) + ' a year.' },
+          rows: [
+            ['Total you put in', fmt(c.contributed)],
+            ['Interest earned', fmt(c.interest)],
+            ['Value in today’s money', fmt(c.real)],
+            ['Effective annual rate', pct(c.effRate, 2)],
+            ['Interest share of final value', c.final > 0 ? pct(c.interest / c.final * 100, 1) : '—']
+          ],
+          chart: { label: 'Balance compared with money put in', xName: 'Year', xTitle: 'Years',
+            series: [{ name: 'Balance', cls: 's1', area: true, points: c.pts }, { name: 'Money put in', cls: 's2', points: c.con }] },
+          table: { cols: ['Year', 'Put in', 'Interest', 'Balance'], rows: c.rows.map(function (r) { return [r.year, fmt(r.contributed), fmt(r.interest), fmt(r.balance)]; }) }
+        };
+      }
+    },
+    goal: {
+      label: 'Savings goal', title: 'Savings goal',
+      blurb: 'Work out the monthly deposit that gets you to a target by a deadline.',
+      note: 'Assumes monthly compounding and one deposit at the end of each month.',
+      fields: [
+        { id: 'target', label: 'Target amount', kind: 'money', value: 50000, min: 0 },
+        { id: 'current', label: 'Already saved', kind: 'money', value: 4000, min: 0 },
+        { id: 'rate', label: 'Annual return', kind: 'pct', value: 6, min: 0, max: 100 },
+        { id: 'years', label: 'Time to reach it', kind: 'yrs', value: 8, min: 1, max: 60 }
+      ],
+      run: function (v) {
+        if (v.target <= 0) return { error: 'Target amount must be above zero.' };
+        var c = goalCalc(v.target, v.current, v.rate, v.years);
+        return {
+          head: { label: 'Save each month', value: fmt(c.monthly, 2),
+            sub: c.monthly === 0 ? 'What you have saved already grows to the target on its own.' : 'To reach ' + fmt(v.target) + ' in ' + dur(c.n) + '.' },
+          rows: [
+            ['Total deposits, including what you have', fmt(c.contributed)],
+            ['Interest earned', fmt(c.interest)],
+            ['Current savings alone grow to', fmt(c.alone)],
+            ['Share of the pot from interest', c.final > 0 ? pct(c.interest / c.final * 100, 1) : '—']
+          ],
+          chart: { label: 'Savings balance against the target', xName: 'Year', xTitle: 'Years', ref: { y: v.target, label: 'Target' },
+            series: [{ name: 'Balance', cls: 's1', area: true, points: c.pts }, { name: 'Money put in', cls: 's2', points: c.con }] },
+          table: { cols: ['Year', 'Put in', 'Interest', 'Balance'], rows: c.rows.map(function (r) { return [r.year, fmt(r.contributed), fmt(r.interest), fmt(r.balance)]; }) }
+        };
+      }
+    },
+    roi: {
+      label: 'Return', title: 'Return on investment',
+      blurb: 'Turn a start value and an end value into a total and a yearly return.',
+      note: 'The yearly figure is the compound annual growth rate: the steady rate that turns the start value into the end value.',
+      fields: [
+        { id: 'initial', label: 'Amount invested', kind: 'money', value: 10000, min: 0 },
+        { id: 'final', label: 'Value at the end', kind: 'money', value: 18500, min: 0 },
+        { id: 'years', label: 'Time held', kind: 'yrs', value: 6, min: 0.1, max: 100 }
+      ],
+      run: function (v) {
+        if (v.initial <= 0) return { error: 'Amount invested must be above zero.' };
+        var c = roiCalc(v.initial, v.final, v.years);
+        return {
+          head: { label: 'Compound annual growth rate', value: pct(c.cagr * 100, 2), sub: fmt(v.initial) + ' became ' + fmt(v.final) + ' over ' + yearsText(v.years) + '.' },
+          rows: [
+            ['Total return', pct(c.roi * 100, 1)],
+            ['Gain or loss', fmt(c.gain)],
+            ['Simple average per year', pct(c.roi * 100 / v.years, 2)],
+            ['Years to double at this rate', c.doubling ? (Math.round(c.doubling * 10) / 10) + ' years' : 'Not growing']
+          ],
+          chart: { label: 'Value growing at a steady yearly rate', xName: 'Year', xTitle: 'Years',
+            series: [{ name: 'Value at a steady rate', cls: 's1', area: true, points: c.pts }] },
+          table: null
+        };
+      }
+    },
+    breakeven: {
+      label: 'Break-even', title: 'Break-even analysis',
+      blurb: 'Find how many units you must sell before the business stops losing money.',
+      note: 'Prices and costs are assumed constant across the volume range.',
+      fields: [
+        { id: 'fixed', label: 'Fixed costs each month', kind: 'money', value: 12000, min: 0 },
+        { id: 'price', label: 'Selling price per unit', kind: 'money', value: 45, min: 0 },
+        { id: 'variable', label: 'Variable cost per unit', kind: 'money', value: 18, min: 0 },
+        { id: 'expected', label: 'Expected sales each month', kind: 'units', value: 600, min: 0 }
+      ],
+      run: function (v) {
+        if (v.price <= v.variable) return { error: 'Selling price must be higher than the variable cost per unit.' };
+        var c = beCalc(v.fixed, v.price, v.variable, v.expected);
+        var xmax = Math.max(c.units * 1.8, v.expected * 1.15, 10);
+        return {
+          head: { label: 'Break-even volume', value: Math.ceil(c.units).toLocaleString() + ' units', sub: 'Every unit sold beyond this adds ' + fmt(c.cm, 2) + ' of profit.' },
+          rows: [
+            ['Break-even revenue', fmt(c.revenue)],
+            ['Profit per unit before fixed costs', fmt(c.cm, 2)],
+            ['Share of price kept as margin', pct(c.ratio * 100, 1)],
+            ['Profit at expected sales', fmt(c.profit)],
+            ['Margin of safety', c.safety === null ? '—' : pct(c.safety * 100, 1)]
+          ],
+          chart: { label: 'Revenue and total cost by units sold', xName: 'Units', xTitle: 'Units sold', xInt: true,
+            marker: { x: c.units, y: c.units * v.price, label: 'Break-even' },
+            series: [
+              { name: 'Revenue', cls: 's1', points: [{ x: 0, y: 0 }, { x: xmax, y: v.price * xmax }] },
+              { name: 'Total cost', cls: 's2', points: [{ x: 0, y: v.fixed }, { x: xmax, y: v.fixed + v.variable * xmax }] }
+            ] },
+          table: null
+        };
+      }
+    }
+  };
+  var ORDER = ['loan', 'growth', 'goal', 'roi', 'breakeven'];
+
+  /* ---------- chart ---------- */
+  function niceTicks(max, count) {
+    var raw = max / count, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    var nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    var step = nf * p, top = Math.ceil(max / step - 1e-9) * step, ticks = [];
+    for (var k = 0; k * step <= top + step * 1e-6; k++) ticks.push(k * step);
+    return { step: step, top: top, ticks: ticks };
+  }
+  function at(points, x) {
+    if (x <= points[0].x) return points[0].y;
+    for (var k = 1; k < points.length; k++) {
+      if (x <= points[k].x) {
+        var a = points[k - 1], b = points[k], t = (x - a.x) / ((b.x - a.x) || 1);
+        return a.y + (b.y - a.y) * t;
+      }
+    }
+    return points[points.length - 1].y;
+  }
+  function drawChart(cfg) {
+    var host = $('chart');
+    var W = Math.max(260, Math.floor(host.clientWidth) || 600);
+    var H = Math.round(Math.min(320, Math.max(220, W * 0.48)));
+    var ymax = 0, xmax = 0;
+    cfg.series.forEach(function (s) { s.points.forEach(function (p) { ymax = Math.max(ymax, p.y); xmax = Math.max(xmax, p.x); }); });
+    if (cfg.ref) ymax = Math.max(ymax, cfg.ref.y);
+    if (cfg.marker) ymax = Math.max(ymax, cfg.marker.y);
+    if (ymax <= 0) ymax = 1;
+    if (xmax <= 0) xmax = 1;
+    var yt = niceTicks(ymax, 4), top = yt.top;
+    var labels = yt.ticks.map(fmtCompact);
+    var maxLen = Math.max.apply(null, labels.map(function (s) { return s.length; }));
+    var m = { l: Math.max(44, Math.round(maxLen * 6.6 + 14)), r: 16, t: 14, b: cfg.xTitle ? 46 : 30 };
+    var iw = W - m.l - m.r, ih = H - m.t - m.b;
+    var sx = function (x) { return m.l + x / xmax * iw; };
+    var sy = function (y) { return m.t + ih - y / top * ih; };
+    var f1 = function (n) { return n.toFixed(1); };
+    var s = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + cfg.label + '">';
+    yt.ticks.forEach(function (t, k) {
+      var y = f1(sy(t));
+      s += '<line class="grid-line" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y + '" y2="' + y + '"/>' +
+        '<text class="tick" x="' + (m.l - 8) + '" y="' + y + '" text-anchor="end" dominant-baseline="middle">' + labels[k] + '</text>';
+    });
+    var xt = niceTicks(xmax, 5);
+    xt.ticks.forEach(function (t) {
+      if (t > xmax * 1.0001) return;
+      s += '<text class="tick" x="' + f1(sx(t)) + '" y="' + (H - m.b + 16) + '" text-anchor="middle">' + Math.round(t * 100) / 100 + '</text>';
+    });
+    if (cfg.xTitle) s += '<text class="axis-title" x="' + f1(m.l + iw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + cfg.xTitle + '</text>';
+    function path(points) {
+      return points.map(function (p, k) { return (k ? 'L' : 'M') + f1(sx(p.x)) + ' ' + f1(sy(p.y)); }).join(' ');
+    }
+    cfg.series.forEach(function (se) {
+      if (se.area) {
+        var pts = se.points;
+        s += '<path class="area ' + se.cls + '" d="' + path(pts) + ' L' + f1(sx(pts[pts.length - 1].x)) + ' ' + f1(sy(0)) + ' L' + f1(sx(pts[0].x)) + ' ' + f1(sy(0)) + ' Z"/>';
+      }
+    });
+    if (cfg.ref) {
+      var ry = f1(sy(cfg.ref.y));
+      s += '<line class="ref" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + ry + '" y2="' + ry + '"/>' +
+        '<text class="ref-label" x="' + (W - m.r) + '" y="' + (sy(cfg.ref.y) - 6).toFixed(1) + '" text-anchor="end">' + cfg.ref.label + ' ' + fmtCompact(cfg.ref.y) + '</text>';
+    }
+    cfg.series.forEach(function (se) { s += '<path class="line ' + se.cls + '" d="' + path(se.points) + '"/>'; });
+    cfg.series.forEach(function (se) {
+      var p = se.points[se.points.length - 1];
+      s += '<circle class="dot ' + se.cls + '" cx="' + f1(sx(p.x)) + '" cy="' + f1(sy(p.y)) + '" r="4"/>';
+    });
+    if (cfg.marker) {
+      var mx = sx(cfg.marker.x), my = sy(cfg.marker.y), right = mx < W * 0.6;
+      s += '<circle class="pin" cx="' + f1(mx) + '" cy="' + f1(my) + '" r="5"/>' +
+        '<text class="pin-label" x="' + f1(right ? mx + 10 : mx - 10) + '" y="' + f1(my + 18) + '" text-anchor="' + (right ? 'start' : 'end') + '">' + cfg.marker.label + '</text>';
+    }
+    s += '<line class="guide" id="guide" x1="0" x2="0" y1="' + m.t + '" y2="' + (m.t + ih) + '" visibility="hidden"/></svg>';
+    host.innerHTML = s;
+
+    var legend = $('legend');
+    var fmtX = function (x) { return cfg.xInt ? Math.round(x).toLocaleString() : (Math.round(x * 10) / 10).toLocaleString(); };
+    function setReadout(x) {
+      var parts = ['<span class="ro-x">' + cfg.xName + ' ' + fmtX(x) + '</span>'];
+      cfg.series.forEach(function (se) {
+        parts.push('<span><i class="sw ' + se.cls + '"></i>' + se.name + ' <b>' + fmt(at(se.points, x), 0) + '</b></span>');
+      });
+      legend.innerHTML = parts.join('');
+    }
+    var svg = host.querySelector('svg'), guide = svg.querySelector('#guide');
+    svg.addEventListener('pointermove', function (e) {
+      var r = svg.getBoundingClientRect();
+      var px = (e.clientX - r.left) * (W / (r.width || W));
+      var x = Math.max(0, Math.min(xmax, (px - m.l) / iw * xmax));
+      guide.setAttribute('x1', sx(x)); guide.setAttribute('x2', sx(x));
+      guide.setAttribute('visibility', 'visible');
+      setReadout(x);
+    });
+    svg.addEventListener('pointerleave', function () {
+      guide.setAttribute('visibility', 'hidden');
+      setReadout(xmax);
+    });
+    setReadout(xmax);
+    lastW = Math.floor(host.clientWidth);
+  }
+  var lastW = 0;
+
+  /* ---------- form and render ---------- */
+  function fieldHtml(f, val) {
+    var id = 'f-' + f.id;
+    if (f.kind === 'select') {
+      var opts = f.options.map(function (o) {
+        return '<option value="' + o[0] + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('');
+      return '<div class="field"><label for="' + id + '">' + f.label + '</label><div class="control"><select id="' + id + '" data-f="' + f.id + '">' + opts + '</select></div></div>';
+    }
+    var pre = f.kind === 'money' ? '<span class="affix pre cur-pre">' + state.currency + '</span>' : '';
+    var suf = f.kind === 'pct' ? '%' : f.kind === 'yrs' ? 'years' : f.kind === 'units' ? 'units' : '';
+    var sufHtml = suf ? '<span class="affix suf">' + suf + '</span>' : '';
+    return '<div class="field"><label for="' + id + '">' + f.label + '</label><div class="control">' + pre +
+      '<input id="' + id + '" data-f="' + f.id + '" type="number" inputmode="decimal" step="any" value="' + val + '">' + sufHtml + '</div></div>';
+  }
+  function buildForm() {
+    var c = CALCS[state.tab];
+    var vals = state.values[state.tab];
+    if (!vals) {
+      vals = {};
+      c.fields.forEach(function (f) { vals[f.id] = String(f.value); });
+      state.values[state.tab] = vals;
+    }
+    $('form').innerHTML = c.fields.map(function (f) { return fieldHtml(f, vals[f.id]); }).join('');
+    $('blurb').textContent = c.blurb;
+    $('note').textContent = c.note;
+    $('res-title').textContent = c.title;
+  }
+
+  function render() {
+    var c = CALCS[state.tab], raw = state.values[state.tab], v = {}, err = null;
+    c.fields.forEach(function (f) {
+      var s = String(raw[f.id]).trim();
+      var n = f.kind === 'select' ? Number(s) : (s === '' ? NaN : Number(s));
+      v[f.id] = n;
+      if (err) return;
+      if (!isFinite(n)) err = f.label + ': enter a number.';
+      else if (f.min != null && n < f.min) err = f.label + ' must be at least ' + f.min + '.';
+      else if (f.max != null && n > f.max) err = f.label + ' must be at most ' + f.max + '.';
+    });
+    var out = null;
+    if (!err) { out = c.run(v); if (out.error) err = out.error; }
+    $('err').hidden = !err;
+    $('err').textContent = err || '';
+    $('out').hidden = !!err;
+    if (err) { last = null; return; }
+    last = { out: out, calc: c, v: v };
+    $('h-label').textContent = out.head.label;
+    $('h-val').textContent = out.head.value;
+    $('h-sub').textContent = out.head.sub;
+    $('rows').innerHTML = out.rows.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('');
+    drawChart(out.chart);
+    var tbl = $('tbl');
+    if (out.table) {
+      tbl.hidden = false;
+      $('thead').innerHTML = '<tr>' + out.table.cols.map(function (h) { return '<th scope="col">' + h + '</th>'; }).join('') + '</tr>';
+      $('tbody').innerHTML = out.table.rows.map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + x + '</td>'; }).join('') + '</tr>'; }).join('');
+    } else {
+      tbl.hidden = true;
+    }
+  }
+
+  function setTab(id, fromHash) {
+    state.tab = id;
+    Array.prototype.forEach.call($('tabs').children, function (b) {
+      b.setAttribute('aria-current', b.dataset.tab === id ? 'true' : 'false');
+    });
+    buildForm();
+    render();
+    if (!fromHash) { try { location.hash = id; } catch (e) {} }
+  }
+
+  /* ---------- wiring ---------- */
+  $('tabs').innerHTML = ORDER.map(function (id) {
+    return '<button type="button" class="tab" data-tab="' + id + '" aria-current="false">' + CALCS[id].label + '</button>';
+  }).join('');
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('.tab');
+    if (b) setTab(b.dataset.tab, false);
+  });
+  $('currency').innerHTML = CURRENCIES.map(function (c) { return '<option value="' + c + '">' + c + '</option>'; }).join('');
+  $('currency').addEventListener('change', function (e) {
+    state.currency = e.target.value;
+    Array.prototype.forEach.call(document.querySelectorAll('.cur-pre'), function (el) { el.textContent = state.currency; });
+    render();
+  });
+  function onField(e) {
+    var id = e.target.dataset && e.target.dataset.f;
+    if (!id) return;
+    state.values[state.tab][id] = e.target.value;
+    render();
+  }
+  $('form').addEventListener('input', onField);
+  $('form').addEventListener('change', onField);
+
+  var copyTimer = null;
+  function say(msg) {
+    $('copied').textContent = msg;
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(function () { $('copied').textContent = ''; }, 2500);
+  }
+  $('copy').addEventListener('click', function () {
+    if (!last) { say('Fix the inputs first'); return; }
+    var lines = [last.calc.title, ''];
+    last.calc.fields.forEach(function (f) {
+      var raw = state.values[state.tab][f.id];
+      var shown = f.kind === 'select' ? (f.options.filter(function (o) { return String(o[0]) === String(raw); })[0] || [0, raw])[1] : raw;
+      lines.push(f.label + ': ' + shown);
+    });
+    lines.push('', last.out.head.label + ': ' + last.out.head.value);
+    last.out.rows.forEach(function (r) { lines.push(r[0] + ': ' + r[1]); });
+    var text = lines.join('\n');
+    try {
+      navigator.clipboard.writeText(text).then(function () { say('Copied'); }, function () { say('Copy is not available here'); });
+    } catch (e) { say('Copy is not available here'); }
+  });
+
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(function () {
+      var w = Math.floor($('chart').clientWidth);
+      if (w && w !== lastW && last && last.out.chart) drawChart(last.out.chart);
+    }).observe($('chart'));
+  }
+  function tabFromHash() { var h = location.hash.replace('#', ''); return CALCS[h] ? h : null; }
+  window.addEventListener('hashchange', function () {
+    var t = tabFromHash();
+    if (t && t !== state.tab) setTab(t, true);
+  });
+  setTab(tabFromHash() || 'loan', true);
+})();
+</script>
+
+</body></html>
